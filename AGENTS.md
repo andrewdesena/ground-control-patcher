@@ -20,3 +20,17 @@ Prose-lint wired automatically for this project.
 - Fix anything it flags before delivering client-facing content.
 - The linter is a proofreader, not a judge: review each hit and decide. It does not auto-edit.
 <!-- END:writing-style -->
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues on `andrewdesena/ground-control-patcher` (use the `gh` CLI). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five-role vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout: root `GLOSSARY.md` + `docs/adr/`. See `docs/agents/domain.md`.
