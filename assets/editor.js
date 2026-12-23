@@ -4,7 +4,8 @@
   const F = window.GCFormat,
     Model = window.GCEditorModel,
     Store = window.GCCardStore,
-    Project = window.GCProjectExport;
+    Project = window.GCProjectExport,
+    Cargo4 = window.GCCargo4Preset;
   const esc = (s) =>
     String(s).replace(
       /[&<>"']/g,
@@ -77,7 +78,8 @@
     <label>BPM <input id="bpm" type="number" min="30" max="300" value="120"></label><button id="loop" class="active">Loop</button>
     <span class="spacer"></span><span id="dirty" class="status" role="status">Saved locally</span><button id="open">Open SD card</button><button id="save" class="primary" disabled>Save changes</button>
   </div>
-  <div class="shell"><aside><h2>PROJECTS & PATTERNS</h2><div id="browser"></div><button id="newProject">+ New project</button><button id="import">Import file</button><input id="file" type="file" accept=".txt,.json" hidden><button id="exportFolder" class="primary">Download project ZIP</button><button id="export" title="Workspace backup for reopening in the editor">Export editor project</button><p class="help">ZIP: SD-ready project folder.<br>JSON: editor workspace backup.</p><button id="exportPattern">Export pattern file</button><button id="exportNotes">Export notes only</button><a class="help" href="docs/reference/editor.html" target="_blank" style="display:block;padding:6px;color:var(--accent)">Controls &amp; instructions ↗</a><button id="restore" hidden>Recover browser draft</button></aside>
+  <div class="shell"><aside><h2>PROJECTS & PATTERNS</h2><div id="browser"></div><button id="newProject">+ New project</button><button id="import">Import file</button><input id="file" type="file" accept=".txt,.json" hidden><button id="exportFolder" class="primary">Download project ZIP</button><button id="export" title="Workspace backup for reopening in the editor">Export editor project</button><p class="help">ZIP: SD-ready project folder.<br>JSON: editor workspace backup.</p><button id="exportPattern">Export pattern file</button><button id="exportNotes">Export notes only</button>
+    <button id="exportCargo4" title="Map this pattern's CC lanes to Shuttle Control CV outputs">Export Cargo4 preset</button><a class="help" href="docs/reference/editor.html" target="_blank" style="display:block;padding:6px;color:var(--accent)">Controls &amp; instructions ↗</a><button id="restore" hidden>Recover browser draft</button></aside>
   <main class="work"><div id="emptyWorkspace" hidden><h2>No pattern selected</h2><p class="help">Choose a pattern in the tree, add a pattern to an empty track, or create a new project.</p></div><div id="patternWork"><div class="title"><strong id="title"></strong><span class="spacer"></span><button id="newPattern">+ Pattern</button><button id="copyPattern">Copy pattern</button><button id="settingsBtn">Settings</button><button id="expandRoll" aria-pressed="false" title="Expand piano roll. Escape exits.">⛶ Expand roll</button></div>
   <div id="warning" class="warning" role="status" hidden></div>
   <div class="tools"><button id="pointer" class="active" title="Select and move notes">↖ Select</button><button id="draw" title="Draw / erase (B)">✎ Draw</button><span class="split"></span><button id="undo" title="Undo (Cmd/Ctrl Z)">↶ Undo</button><button id="redo" title="Redo (Cmd/Ctrl Shift Z)">↷ Redo</button><button id="duplicate" title="Duplicate selection (Cmd/Ctrl D)">Duplicate</button><button id="delete">Delete</button><span class="split"></span><label>Steps <input id="length" type="number" min="1" max="128"></label><label>Step duration <select id="duration" aria-label="Step duration" title="Duration of every step in this pattern">${DURATIONS.map((name, i) => `<option value="${i}">${name}</option>`).join("")}</select></label><label>New velocity <input id="velocity" type="number" min="1" max="127" value="100"></label><span class="spacer"></span><label>Time zoom <input id="zoomX" type="range" min="18" max="80" value="36" aria-label="Horizontal zoom" style="width:65px"></label><label>Pitch <input id="zoomY" type="range" min="12" max="30" value="20" aria-label="Vertical zoom" style="width:55px"></label><button id="fit">Fit notes</button><button id="fitTime">Fit pattern</button></div>
@@ -87,7 +89,7 @@
   <div class="settings" id="settings" hidden><div class="settings-head"><h3>Pattern and track settings</h3><button id="closeSettings">Close</button></div><div id="settingsFields" class="fields"></div><p class="help">Tie, slide and ratchet belong to the whole step. Notes use fixed steps; independent note lengths are not stored by the module.</p><p class="help">Preview uses a simple browser instrument with straight step timing. Hardware shuffle, generators, CV outputs and modulation behavior are not simulated.</p></div>
   <div class="help" id="help">Double-click: insert/remove · Drag note: move · Drag empty space: select · Shift-click: add to selection · Option/Alt-drag: copy · B: draw · Space: play</div>
   </div></main></div><div id="toast" class="toast" role="status" hidden></div>
-  <dialog id="dialog" class="modal"><h2 id="dialogTitle"></h2><p id="dialogText"></p><div id="dialogFields"></div><div id="dialogActions" class="actions"></div></dialog>`;
+  <dialog id="dialog" class="modal" aria-labelledby="dialogTitle" aria-describedby="dialogText"><h2 id="dialogTitle"></h2><p id="dialogText"></p><div id="dialogFields"></div><div id="dialogActions" class="actions"></div></dialog>`;
   class GCEditor extends HTMLElement {
     connectedCallback() {
       if (this.initialized) return;
@@ -1040,6 +1042,7 @@
         (!Object.keys(this.model.documents).length &&
           !Object.keys(this.model.settings).length);
       if (empty) {
+        this.$("exportCargo4").disabled = true;
         this.$("save").disabled =
           !this.store || this.busy || this.cardNeedsReopen || !this.model.dirty;
         this.$("dirty").textContent = this.model.dirty
@@ -1246,22 +1249,26 @@
           (states.some(Boolean) && !states.every(Boolean) ? " (mixed)" : "");
       }
     }
+    ccLaneNumbers() {
+      return [
+        ...new Set([
+          ...this.p.steps.flatMap((s) => s.cc.map((c) => c[0])),
+          ...Object.keys(this.p.ccSources || {}).map(Number),
+          ...(this.p.ccLanes || []),
+        ]),
+      ].sort((a, b) => a - b);
+    }
     renderLanes() {
-      const nums = new Set([
-        ...this.p.steps.flatMap((s) => s.cc.map((c) => c[0])),
-        ...Object.keys(this.p.ccSources || {}).map(Number),
-        ...(this.p.ccLanes || []),
-      ]);
-      if (this.lane !== "velocity" && !nums.has(+this.lane))
+      const nums = this.ccLaneNumbers();
+      this.$("exportCargo4").disabled = this.busy || this.p.drum || !nums.length;
+      if (this.lane !== "velocity" && !nums.includes(+this.lane))
         this.lane = "velocity";
       this.$("lane").innerHTML = [
         ["velocity", "Velocity"],
-        ...[...nums]
-          .sort((a, b) => a - b)
-          .map((n) => [
-            String(n),
-            "CC " + n + (CC_NAMES[n] ? " · " + CC_NAMES[n] : ""),
-          ]),
+        ...nums.map((n) => [
+          String(n),
+          "CC " + n + (CC_NAMES[n] ? " · " + CC_NAMES[n] : ""),
+        ]),
       ]
         .map(
           ([value, label]) =>
@@ -1278,7 +1285,7 @@
         .join("");
       this.$("laneCount").textContent = this.p.drum
         ? "CC lanes are available on melodic tracks 1–3"
-        : nums.size + " / 4 CC lanes";
+        : nums.length + " / 4 CC lanes";
       this.$("ccControls").hidden = this.lane === "velocity";
       this.$("removeCC").disabled = this.lane === "velocity";
       this.$("addCC").disabled = this.p.drum;
@@ -2065,6 +2072,54 @@
         if (line) line.hidden = true;
       }
     }
+    async exportCargo4() {
+      const lanes = this.ccLaneNumbers();
+      const [project, track, letter] = this.parts;
+      const { preset, skipped } = Cargo4.generatePreset(lanes);
+      const mappedCount = lanes.length - skipped.length;
+      const mapping = Array.from({ length: mappedCount }, (_, i) =>
+        `CV ${i + 1}: CC ${preset.data[0][i].value}`,
+      );
+      const reasons = {
+        wildcard: 'Cargo4 treats 0 as "Any CC"',
+        reserved: "reserved by Shuttle Control",
+        capacity: "all 16 outputs are already assigned",
+      };
+      const messages = [
+        "This JSON describes the CV mapping only, not pattern steps. It is not a Cargo4 import file or a hardware upload.",
+        mapping.length ? mapping.join("; ") + "." : "No CC lanes can be assigned.",
+        ...skipped.map(({ cc, reason }) => `Skipped CC ${cc}: ${reasons[reason]}.`),
+      ];
+      const result = await this.modal(
+        "Export Cargo4 preset",
+        messages.join(" "),
+        mappedCount
+          ? [["cancel", "Cancel"], ["ok", "Download JSON"]]
+          : [["cancel", "Close"]],
+        mappedCount ? `<label>CC output mode <select id="cargo4Mode">
+          <option value="stepped-uni">Stepped unipolar (0 to +5 V)</option>
+          <option value="stepped-bi">Stepped bipolar (-5 to +5 V)</option>
+          <option value="smoothed-uni">Smoothed unipolar (0 to +5 V)</option>
+          <option value="smoothed-bi">Smoothed bipolar (-5 to +5 V)</option>
+        </select></label>
+        <label>MIDI channel <select id="cargo4Channel">
+          <option value="omni">Omni</option>
+          ${Array.from({ length: 16 }, (_, i) => `<option>${i + 1}</option>`).join("")}
+        </select></label>` : "",
+      );
+      if (result !== "ok") return;
+      const mode = this.$("cargo4Mode").value;
+      const selectedChannel = this.$("cargo4Channel").value;
+      const selected = Cargo4.generatePreset(lanes, {
+        mode,
+        channel: selectedChannel === "omni" ? "omni" : Number(selectedChannel),
+      });
+      this.download(
+        `${project}-track${track}-pattern${letter}-cargo4.json`,
+        JSON.stringify(selected.preset, null, 2) + "\n",
+        "application/json",
+      );
+    }
     wire() {
       const on = (id, fn) => {
         this.$(id).onclick = this.guard(fn);
@@ -2076,6 +2131,7 @@
       on("newPattern", () => this.newPattern());
       on("copyPattern", () => this.newPattern(true));
       on("exportFolder", () => this.exportProjectFolder());
+      on("exportCargo4", () => this.exportCargo4());
       on("export", () =>
         this.download(
           "gc-editor-project.json",
@@ -2284,12 +2340,8 @@
         const n = +this.$("ccNumber").value;
         if (!Number.isInteger(n) || n < 0 || n > 127)
           throw new Error("CC must be 0 to 127");
-        const nums = new Set([
-          ...this.p.steps.flatMap((s) => s.cc.map((c) => c[0])),
-          ...Object.keys(this.p.ccSources || {}).map(Number),
-          ...(this.p.ccLanes || []),
-        ]);
-        if (!nums.has(n) && nums.size >= F.MAX_CC)
+        const nums = this.ccLaneNumbers();
+        if (!nums.includes(n) && nums.length >= F.MAX_CC)
           throw new Error("A track supports at most four CC lanes");
         if (this.p.drum)
           throw new Error("CC lanes belong to melodic tracks 1–3");
