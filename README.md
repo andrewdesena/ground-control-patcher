@@ -103,6 +103,8 @@ Notes use fixed steps, up to 128. Tie, slide and ratchet apply to a whole step. 
 
 **Export Cargo4 preset** previews a Shuttle Control CV mapping from the selected melodic pattern's CC lanes. It assigns eligible lanes in the editor's CC-number order, starting at CV 1. Reserved Shuttle CCs and CC 0 ("Any CC" in Cargo4) are listed and skipped without changing your pattern. Select stepped or smoothed output, unipolar or bipolar voltage, and a listening MIDI channel (or Omni). The downloaded JSON uses the [Cargo4 editor's internal preset model](https://cargo4.app/). Use the preview to set up Cargo4 by hand; the JSON is not a `.mid`/`.syx` import file and does not contain the pattern's steps.
 
+**Transfer to Shuttle** in the same preview sends the selected CV mapping directly over USB MIDI without opening Cargo4. Back up the module first, select the intended preset on the Shuttle Control, and connect its USB device port. Use a Web MIDI browser such as Chrome or Edge on HTTPS (or localhost) and allow MIDI SysEx permission. The write targets the module's current preset, not its entire bank. A queued message means the browser accepted the write, not that the hardware received or saved it. Verify the mapping on the module before relying on it. The message format was checked against the Cargo4 v4 editor; physical hardware was not tested.
+
 ## Development and checks
 
 Serve locally with `python3 -m http.server 8765 --bind 127.0.0.1`, then open `http://127.0.0.1:8765`. Firmware verification needs HTTPS or localhost. Direct SD card access belongs to the pattern editor and requires Chrome or Edge; the firmware patcher uses file selection and download only. No backend or upload service is used.
@@ -112,6 +114,7 @@ Serve locally with `python3 -m http.server 8765 --bind 127.0.0.1`, then open `ht
 - `assets/card-store.js`: exact card paths, backups, conflict detection and read-back verification.
 - `assets/project-export.js`: native project-folder assembly and offline ZIP downloads.
 - `assets/cargo4-preset.js`: ordered CC-to-CV allocation and Cargo4 editor-model JSON.
+- `assets/shuttle-midi.js`: single-preset SysEx encoding and Web MIDI transfer.
 - `tools/web_release.py`: generate/check the browser release against pinned firmware bundles.
 - `firmware/cc_automation.c` and `tools/build_cc.py`: bounded CC candidate and freestanding Thumb build.
 - [Pattern formats and firmware compatibility](docs/project-schema.md), [CC implementation and acceptance](docs/cc-automation.md), [documentation index](docs/README.md).
