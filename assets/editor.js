@@ -5,7 +5,8 @@
     Model = window.GCEditorModel,
     Store = window.GCCardStore,
     Project = window.GCProjectExport,
-    Cargo4 = window.GCCargo4Preset;
+    Cargo4 = window.GCCargo4Preset,
+    ShuttleMIDI = window.GCShuttleMIDI;
   const esc = (s) =>
     String(s).replace(
       /[&<>"']/g,
@@ -2073,6 +2074,10 @@
       }
     }
     async exportCargo4() {
+      if (this.shuttleTransferPending) {
+        this.toast("A Shuttle transfer is already in progress.");
+        return;
+      }
       const lanes = this.ccLaneNumbers();
       const [project, track, letter] = this.parts;
       const { preset, skipped } = Cargo4.generatePreset(lanes);
@@ -2086,7 +2091,8 @@
         capacity: "all 16 outputs are already assigned",
       };
       const messages = [
-        "This JSON describes the CV mapping only, not pattern steps. It is not a Cargo4 import file or a hardware upload.",
+        "This preset contains the CV mapping, not pattern steps. The JSON is for reference, not Cargo4 import.",
+        ...(mappedCount ? ["Transfer to Shuttle will replace the module's current preset. Back it up and select the intended slot on the module first."] : []),
         mapping.length ? mapping.join("; ") + "." : "No CC lanes can be assigned.",
         ...skipped.map(({ cc, reason }) => `Skipped CC ${cc}: ${reasons[reason]}.`),
       ];
@@ -2094,7 +2100,7 @@
         "Export Cargo4 preset",
         messages.join(" "),
         mappedCount
-          ? [["cancel", "Cancel"], ["ok", "Download JSON"]]
+          ? [["cancel", "Cancel"], ["ok", "Download JSON"], ["transfer", "Transfer to Shuttle"]]
           : [["cancel", "Close"]],
         mappedCount ? `<label>CC output mode <select id="cargo4Mode">
           <option value="stepped-uni">Stepped unipolar (0 to +5 V)</option>
@@ -2107,13 +2113,24 @@
           ${Array.from({ length: 16 }, (_, i) => `<option>${i + 1}</option>`).join("")}
         </select></label>` : "",
       );
-      if (result !== "ok") return;
+      if (result !== "ok" && result !== "transfer") return;
       const mode = this.$("cargo4Mode").value;
       const selectedChannel = this.$("cargo4Channel").value;
       const selected = Cargo4.generatePreset(lanes, {
         mode,
         channel: selectedChannel === "omni" ? "omni" : Number(selectedChannel),
       });
+      if (result === "transfer") {
+        this.shuttleTransferPending = true;
+        try {
+          this.toast("Sending preset to Shuttle Control…");
+          await ShuttleMIDI.transferPreset(selected.preset.data[0]);
+          this.toast("Preset queued over MIDI. Verify the mapping on Shuttle Control.");
+        } finally {
+          this.shuttleTransferPending = false;
+        }
+        return;
+      }
       this.download(
         `${project}-track${track}-pattern${letter}-cargo4.json`,
         JSON.stringify(selected.preset, null, 2) + "\n",

@@ -17,7 +17,7 @@ jobs:
           python-version: '3.11'
       - run: python3 tools/web_release.py --check
       # Firmware is intentionally absent from public CI. These tests need no vendor image.
-      - run: node --test test/web/model.test.cjs test/web/project-export.test.cjs test/web/cargo4-preset.test.cjs
+      - run: node --test test/web/model.test.cjs test/web/project-export.test.cjs test/web/cargo4-preset.test.cjs test/web/shuttle-midi.test.cjs
       - run: npm ci
       - run: npm run test:cargo4:browser
       - run: npm run lint:style
